@@ -9,9 +9,14 @@ public class PlayerMovement : MonoBehaviour
     public float currentHealth;
 
     private float fireTimer;
+    private Rigidbody2D rb;
 
     void Start()
     {
+        maxHealth += PlayerPrefs.GetFloat("Buff_Health", 0f);
+        moveSpeed += PlayerPrefs.GetFloat("Buff_Speed", 0f);
+        fireRate = Mathf.Max(0.08f, fireRate - PlayerPrefs.GetFloat("Buff_FireRate", 0f));
+
         currentHealth = maxHealth;
         gameObject.tag = "Player";
 
@@ -20,21 +25,21 @@ public class PlayerMovement : MonoBehaviour
         sr.sprite = CreateCircleSprite(Color.white);
         sr.sortingOrder = 10;
 
-        if (GetComponent<CircleCollider2D>() == null)
-            gameObject.AddComponent<CircleCollider2D>();
+        CircleCollider2D col = GetComponent<CircleCollider2D>();
+        if (col == null) col = gameObject.AddComponent<CircleCollider2D>();
+        col.isTrigger = false;
+        col.radius = 0.4f;
+
+        rb = GetComponent<Rigidbody2D>();
+        if (rb == null) rb = gameObject.AddComponent<Rigidbody2D>();
+        rb.bodyType = RigidbodyType2D.Dynamic;
+        rb.gravityScale = 0f;
+        rb.freezeRotation = true;
     }
 
     void Update()
     {
         if (Time.timeScale == 0f || Mouse.current == null) return;
-
-        Vector2 input = Vector2.zero;
-        if (Keyboard.current.wKey.isPressed) input.y += 1;
-        if (Keyboard.current.sKey.isPressed) input.y -= 1;
-        if (Keyboard.current.dKey.isPressed) input.x += 1;
-        if (Keyboard.current.aKey.isPressed) input.x -= 1;
-
-        transform.position += (Vector3)input.normalized * moveSpeed * Time.deltaTime;
 
         Vector3 mouseWorld = Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
         Vector2 dir = mouseWorld - transform.position;
@@ -47,6 +52,19 @@ public class PlayerMovement : MonoBehaviour
             fireTimer = fireRate;
             Shoot(dir.normalized);
         }
+    }
+
+    void FixedUpdate()
+    {
+        if (Time.timeScale == 0f || Keyboard.current == null) return;
+
+        Vector2 input = Vector2.zero;
+        if (Keyboard.current.wKey.isPressed) input.y += 1;
+        if (Keyboard.current.sKey.isPressed) input.y -= 1;
+        if (Keyboard.current.dKey.isPressed) input.x += 1;
+        if (Keyboard.current.aKey.isPressed) input.x -= 1;
+
+        rb.MovePosition(rb.position + input.normalized * moveSpeed * Time.fixedDeltaTime);
     }
 
     void Shoot(Vector2 dir)
@@ -63,8 +81,8 @@ public class PlayerMovement : MonoBehaviour
         col.isTrigger = true;
         col.radius = 0.15f;
 
-        Rigidbody2D rb = bullet.AddComponent<Rigidbody2D>();
-        rb.gravityScale = 0f;
+        Rigidbody2D brb = bullet.AddComponent<Rigidbody2D>();
+        brb.gravityScale = 0f;
 
         Projectile b = bullet.AddComponent<Projectile>();
         b.direction = dir;
@@ -77,8 +95,17 @@ public class PlayerMovement : MonoBehaviour
         if (currentHealth <= 0f)
         {
             currentHealth = 0f;
+            SaveBuffs();
             Generating.Instance.OnPlayerDied();
         }
+    }
+
+    public void SaveBuffs()
+    {
+        PlayerPrefs.SetFloat("Buff_Health", maxHealth - 100f);
+        PlayerPrefs.SetFloat("Buff_Speed", moveSpeed - 6f);
+        PlayerPrefs.SetFloat("Buff_FireRate", 0.25f - fireRate);
+        PlayerPrefs.Save();
     }
 
     public static Sprite CreateCircleSprite(Color color, int size = 32)
