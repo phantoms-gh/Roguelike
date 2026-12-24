@@ -7,6 +7,7 @@ public class Generating : MonoBehaviour
     public static Generating Instance;
 
     public Transform player;
+    public GameObject gameOverScreen;
     public float cellSize = 4f;
     public float wallThickness = 0.5f;
     public int cellsCount = 8;
@@ -19,6 +20,7 @@ public class Generating : MonoBehaviour
     private bool waitingClear = false;
     private bool chestSpawned = false;
     private bool gameOver = false;
+    public bool IsGameOver => gameOver;
 
     private float resetMessageTimer = 0f;
     private const float resetMessageDuration = 2.5f;
@@ -34,6 +36,8 @@ public class Generating : MonoBehaviour
     void Start()
     {
         Random.InitState(System.DateTime.Now.Millisecond);
+
+        if (gameOverScreen != null) gameOverScreen.SetActive(false);
 
         ClearOldObjects();
 
@@ -277,6 +281,12 @@ public class Generating : MonoBehaviour
             PlayerPrefs.DeleteKey("Buff_FireRate");
             PlayerPrefs.Save();
 
+            if (player != null)
+            {
+                PlayerMovement pm = player.GetComponent<PlayerMovement>();
+                if (pm != null) pm.ResetBuffs();
+            }
+
             resetMessageTimer = resetMessageDuration;
         }
 
@@ -370,6 +380,7 @@ public class Generating : MonoBehaviour
     {
         gameOver = true;
         Time.timeScale = 0f;
+        if (gameOverScreen != null) gameOverScreen.SetActive(true);
     }
 
     void OnGUI()
@@ -379,30 +390,7 @@ public class Generating : MonoBehaviour
             GUIStyle msgStyle = new GUIStyle(GUI.skin.label);
             msgStyle.fontSize = 20;
             msgStyle.normal.textColor = new Color(1f, 0.5f, 0.3f);
-            GUI.Label(new Rect(15, Screen.height - 40, 500, 30), "Прогресс сброшен", msgStyle);
+            GUI.Label(new Rect(15, Screen.height - 40, 500, 30), "Progress reset!", msgStyle);
         }
-
-        if (!gameOver) return;
-
-        GUI.color = new Color(0f, 0f, 0f, 0.7f);
-        GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
-        GUI.color = Color.white;
-
-        GUIStyle title = new GUIStyle(GUI.skin.label);
-        title.alignment = TextAnchor.MiddleCenter;
-        title.fontSize = 64;
-        title.normal.textColor = Color.white;
-        title.hover = title.normal;
-        title.active = title.normal;
-
-        GUIStyle sub = new GUIStyle(GUI.skin.label);
-        sub.alignment = TextAnchor.MiddleCenter;
-        sub.fontSize = 28;
-        sub.normal.textColor = new Color(1f, 0.9f, 0.4f);
-        sub.hover = sub.normal;
-        sub.active = sub.normal;
-
-        GUI.Label(new Rect(0, Screen.height / 2 - 80, Screen.width, 100), "GAME OVER", title);
-        GUI.Label(new Rect(0, Screen.height / 2 + 30, Screen.width, 50), "Нажми SPACE для рестарта", sub);
     }
 }

@@ -84,19 +84,19 @@ public class ItemSelectUI : MonoBehaviour
             string typeName;
             switch (item.type)
             {
-                case ItemType.Damage: typeName = "Урон"; break;
-                case ItemType.Speed: typeName = "Скорость"; break;
-                case ItemType.Health: typeName = "Макс. HP"; break;
-                case ItemType.Heal: typeName = "Лечение"; break;
+                case ItemType.Damage: typeName = "Damage"; break;
+                case ItemType.Speed: typeName = "Speed"; break;
+                case ItemType.Health: typeName = "Health"; break;
+                case ItemType.Heal: typeName = "Heal"; break;
                 default: typeName = item.type.ToString(); break;
             }
 
             string rarityName;
             switch (item.rarity)
             {
-                case Rarity.Common: rarityName = "Обычное"; break;
-                case Rarity.Rare: rarityName = "Редкое"; break;
-                case Rarity.Legendary: rarityName = "Легендарное"; break;
+                case Rarity.Common: rarityName = "-Common-"; break;
+                case Rarity.Rare: rarityName = "-Rare-"; break;
+                case Rarity.Legendary: rarityName = "-Legendary-"; break;
                 default: rarityName = item.rarity.ToString(); break;
             }
 

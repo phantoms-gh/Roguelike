@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using TMPro;
 
 public class PlayerMovement : MonoBehaviour
 {
@@ -7,6 +8,9 @@ public class PlayerMovement : MonoBehaviour
     public float fireRate = 0.35f;
     public float maxHealth = 100f;
     public float currentHealth;
+
+    public TMP_Text hpText;
+    public TMP_Text buffsText;
 
     private float fireTimer;
     private Rigidbody2D rb;
@@ -39,6 +43,8 @@ public class PlayerMovement : MonoBehaviour
         rb.gravityScale = 0f;
         rb.freezeRotation = true;
         rb.mass = 100f;
+
+        UpdateUI();
     }
 
     void Update()
@@ -102,9 +108,13 @@ public class PlayerMovement : MonoBehaviour
     public void TakeDamage(float amount)
     {
         currentHealth -= amount;
+        UpdateUI();
+
         if (currentHealth <= 0f)
         {
             currentHealth = 0f;
+            damageFlashTimer = 0f;
+            sr.color = baseColor;
             SaveBuffs();
             Generating.Instance.OnPlayerDied();
         }
@@ -122,11 +132,42 @@ public class PlayerMovement : MonoBehaviour
         PlayerPrefs.SetFloat("Buff_Speed", moveSpeed - 6f);
         PlayerPrefs.SetFloat("Buff_FireRate", Mathf.Min(0.35f - fireRate, 0.23f));
         PlayerPrefs.Save();
+        UpdateUI();
+    }
+
+    public void ResetBuffs()
+    {
+        moveSpeed = 6f;
+        fireRate = 0.35f;
+        maxHealth = 100f;
+        currentHealth = 100f;
+
+        PlayerPrefs.DeleteKey("Buff_Health");
+        PlayerPrefs.DeleteKey("Buff_Speed");
+        PlayerPrefs.DeleteKey("Buff_FireRate");
+        PlayerPrefs.Save();
+
+        UpdateUI();
+    }
+
+    public void UpdateUI()
+    {
+        if (hpText != null)
+            hpText.text = "HP: " + Mathf.CeilToInt(currentHealth) + " / " + Mathf.CeilToInt(maxHealth);
+
+        if (buffsText != null)
+        {
+            float dmgBuff = (0.35f - fireRate) / 0.35f;
+            float spdBuff = (moveSpeed - 6f) / 6f;
+            float hpBuff = (maxHealth - 100f) / 100f;
+            buffsText.text = string.Format("Damage: +{0:0}% | Speed: +{1:0}% | Health: +{2:0}%",
+                dmgBuff * 100f, spdBuff * 100f, hpBuff * 100f);
+        }
     }
 
     void OnGUI()
     {
-        if (damageFlashTimer > 0f)
+        if (damageFlashTimer > 0f && (Generating.Instance == null || !Generating.Instance.IsGameOver))
         {
             float alpha = Mathf.Clamp01(damageFlashTimer / 0.15f) * 0.45f;
             GUI.color = new Color(1f, 0f, 0f, alpha);
