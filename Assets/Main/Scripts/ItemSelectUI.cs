@@ -41,7 +41,7 @@ public class ItemSelectUI : MonoBehaviour
             switch (item.type)
             {
                 case ItemType.Damage:
-                    pm.fireRate = Mathf.Max(0.08f, pm.fireRate - 0.05f * item.value);
+                    pm.fireRate = Mathf.Max(0.12f, pm.fireRate - 0.05f * item.value);
                     break;
                 case ItemType.Speed:
                     pm.moveSpeed += item.value;

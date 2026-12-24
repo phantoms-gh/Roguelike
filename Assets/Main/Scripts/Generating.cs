@@ -10,13 +10,18 @@ public class Generating : MonoBehaviour
     public float cellSize = 4f;
     public float wallThickness = 0.5f;
     public int cellsCount = 8;
-    public int gridLimit = 2;
+    public int gridLimit = 1;
+    public float minExitDistanceFromPlayer = 2.2f;
+    public float minChestDistanceFromExit = 2.5f;
 
     private int roomIndex = 0;
     private int enemiesAlive = 0;
     private bool waitingClear = false;
     private bool chestSpawned = false;
     private bool gameOver = false;
+
+    private float resetMessageTimer = 0f;
+    private const float resetMessageDuration = 2.5f;
 
     private GameObject currentRoomRoot;
     private Vector2 exitPos;
@@ -30,11 +35,7 @@ public class Generating : MonoBehaviour
     {
         Random.InitState(System.DateTime.Now.Millisecond);
 
-        foreach (GameObject obj in FindObjectsByType<GameObject>(FindObjectsInactive.Include))
-        {
-            if (obj.name.StartsWith("Room_") || obj.tag == "Enemy" || obj.tag == "Chest" || obj.tag == "Exit")
-                Destroy(obj);
-        }
+        ClearOldObjects();
 
         if (player == null)
         {
@@ -45,28 +46,60 @@ public class Generating : MonoBehaviour
         GenerateRoom();
     }
 
+    void ClearOldObjects()
+    {
+        foreach (GameObject obj in FindObjectsByType<GameObject>(FindObjectsInactive.Include))
+        {
+            if (obj == null) continue;
+            if (obj.name.StartsWith("Room_") || obj.tag == "Enemy" || obj.tag == "Chest" || obj.tag == "Exit")
+                Destroy(obj);
+        }
+    }
+
     void GenerateRoom()
     {
         roomIndex++;
         if (currentRoomRoot != null) Destroy(currentRoomRoot);
 
+        foreach (GameObject chest in GameObject.FindGameObjectsWithTag("Chest"))
+            Destroy(chest);
+        foreach (GameObject exit in GameObject.FindGameObjectsWithTag("Exit"))
+            Destroy(exit);
+        foreach (GameObject oldEnemy in GameObject.FindGameObjectsWithTag("Enemy"))
+            Destroy(oldEnemy);
+
         currentRoomRoot = new GameObject("Room_" + roomIndex);
 
         roomCells = GenerateCells();
+        CenterCells(roomCells);
         BuildRoom(roomCells);
 
-        Vector2 startPos = CellToWorld(Vector2Int.zero);
+        Vector2Int startCell = GetStartCell();
+        Vector2 startPos = CellToWorld(startCell);
         if (player != null) player.position = startPos;
 
-        Vector2Int farCell = GetFarthestCell(roomCells, Vector2Int.zero);
+        Vector2Int farCell = GetFarthestCell(roomCells, startCell);
         exitPos = GetExitPosition(farCell, roomCells);
+
+        if (player != null)
+        {
+            Vector2 playerPos = player.position;
+            float dist = Vector2.Distance(exitPos, playerPos);
+            if (dist < minExitDistanceFromPlayer)
+            {
+                Vector2 dir = (exitPos - playerPos);
+                if (dir.sqrMagnitude < 0.001f) dir = Vector2.down;
+                exitPos = playerPos + dir.normalized * minExitDistanceFromPlayer;
+                exitPos = ClampExitInsideRoom(exitPos);
+            }
+        }
 
         enemiesAlive = 2 + roomIndex;
         List<Vector2Int> cellsList = new List<Vector2Int>(roomCells);
         for (int i = 0; i < enemiesAlive; i++)
         {
             Vector2Int c = cellsList[Random.Range(0, cellsList.Count)];
-            if (c == Vector2Int.zero || c == farCell) { i--; continue; }
+            if (c == startCell || c == farCell) { i--; continue; }
             GameObject enemy = new GameObject("Enemy");
             enemy.transform.position = CellToWorld(c) + new Vector2(Random.Range(-1f, 1f), Random.Range(-1f, 1f));
             enemy.AddComponent<Enemy>();
@@ -74,6 +107,38 @@ public class Generating : MonoBehaviour
 
         waitingClear = true;
         chestSpawned = false;
+    }
+
+    Vector2Int GetStartCell()
+    {
+        Vector2Int best = Vector2Int.zero;
+        float bestDist = float.MaxValue;
+
+        foreach (var c in roomCells)
+        {
+            float d = new Vector2(c.x, c.y).sqrMagnitude;
+            if (d < bestDist)
+            {
+                bestDist = d;
+                best = c;
+            }
+        }
+
+        return best;
+    }
+
+    Vector2 ClampExitInsideRoom(Vector2 pos)
+    {
+        foreach (var cell in roomCells)
+        {
+            Vector2 center = CellToWorld(cell);
+            float half = cellSize / 2f - 1.2f;
+            if (pos.x >= center.x - half && pos.x <= center.x + half &&
+                pos.y >= center.y - half && pos.y <= center.y + half)
+                return pos;
+        }
+
+        return CellToWorld(GetStartCell());
     }
 
     HashSet<Vector2Int> GenerateCells()
@@ -94,6 +159,25 @@ public class Generating : MonoBehaviour
         return cells;
     }
 
+    void CenterCells(HashSet<Vector2Int> cells)
+    {
+        if (cells.Count == 0) return;
+
+        Vector2 sum = Vector2.zero;
+        foreach (var c in cells) sum += new Vector2(c.x, c.y);
+        Vector2 avg = sum / cells.Count;
+
+        int shiftX = Mathf.RoundToInt(avg.x);
+        int shiftY = Mathf.RoundToInt(avg.y);
+
+        if (shiftX == 0 && shiftY == 0) return;
+
+        List<Vector2Int> list = new List<Vector2Int>(cells);
+        cells.Clear();
+        foreach (var c in list)
+            cells.Add(c - new Vector2Int(shiftX, shiftY));
+    }
+
     Vector2 CellToWorld(Vector2Int cell)
     {
         return new Vector2(cell.x * cellSize, cell.y * cellSize);
@@ -102,17 +186,18 @@ public class Generating : MonoBehaviour
     Vector2 GetExitPosition(Vector2Int cell, HashSet<Vector2Int> cells)
     {
         Vector2 center = CellToWorld(cell);
+        float margin = 2f;
 
         if (!cells.Contains(cell + Vector2Int.down))
-            return center + new Vector2(0, -cellSize / 2f + wallThickness);
+            return center + new Vector2(0, -cellSize / 2f + margin);
         if (!cells.Contains(cell + Vector2Int.up))
-            return center + new Vector2(0, cellSize / 2f - wallThickness);
+            return center + new Vector2(0, cellSize / 2f - margin);
         if (!cells.Contains(cell + Vector2Int.left))
-            return center + new Vector2(-cellSize / 2f + wallThickness, 0);
+            return center + new Vector2(-cellSize / 2f + margin, 0);
         if (!cells.Contains(cell + Vector2Int.right))
-            return center + new Vector2(cellSize / 2f - wallThickness, 0);
+            return center + new Vector2(cellSize / 2f - margin, 0);
 
-        return center + new Vector2(0, -cellSize / 2f + wallThickness);
+        return center;
     }
 
     Vector2Int GetFarthestCell(HashSet<Vector2Int> cells, Vector2Int from)
@@ -181,6 +266,20 @@ public class Generating : MonoBehaviour
 
     void Update()
     {
+        if (resetMessageTimer > 0f)
+            resetMessageTimer -= Time.deltaTime;
+
+        if (Keyboard.current != null &&
+            (Keyboard.current.deleteKey.wasPressedThisFrame || Keyboard.current.backspaceKey.wasPressedThisFrame))
+        {
+            PlayerPrefs.DeleteKey("Buff_Health");
+            PlayerPrefs.DeleteKey("Buff_Speed");
+            PlayerPrefs.DeleteKey("Buff_FireRate");
+            PlayerPrefs.Save();
+
+            resetMessageTimer = resetMessageDuration;
+        }
+
         if (gameOver)
         {
             if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
@@ -209,12 +308,36 @@ public class Generating : MonoBehaviour
         if (chestSpawned) return;
         chestSpawned = true;
 
-        List<Vector2Int> cellsList = new List<Vector2Int>(roomCells);
-        Vector2Int c = cellsList[Random.Range(0, cellsList.Count)];
-
+        Vector2 chestPos = FindChestPosition();
         GameObject chest = new GameObject("Chest");
-        chest.transform.position = CellToWorld(c);
+        chest.transform.position = chestPos;
         chest.AddComponent<ChestsAndItems>();
+    }
+
+    Vector2 FindChestPosition()
+    {
+        List<Vector2Int> cellsList = new List<Vector2Int>(roomCells);
+        Vector2 playerPos = player != null ? (Vector2)player.position : Vector2.zero;
+
+        for (int attempt = 0; attempt < 50; attempt++)
+        {
+            Vector2Int c = cellsList[Random.Range(0, cellsList.Count)];
+            Vector2 pos = CellToWorld(c) + new Vector2(
+                Random.Range(-cellSize * 0.25f, cellSize * 0.25f),
+                Random.Range(-cellSize * 0.25f, cellSize * 0.25f)
+            );
+
+            if (Vector2.Distance(pos, exitPos) < minChestDistanceFromExit) continue;
+            if (Vector2.Distance(pos, playerPos) < 1.5f) continue;
+
+            return pos;
+        }
+
+        Vector2Int fallbackCell = cellsList[Random.Range(0, cellsList.Count)];
+        Vector2 fallbackPos = CellToWorld(fallbackCell);
+        if (Vector2.Distance(fallbackPos, exitPos) < minChestDistanceFromExit)
+            fallbackPos += new Vector2(minChestDistanceFromExit, 0f);
+        return fallbackPos;
     }
 
     void SpawnExit()
@@ -224,7 +347,7 @@ public class Generating : MonoBehaviour
         GameObject exit = new GameObject("Exit");
         exit.transform.position = exitPos;
         exit.tag = "Exit";
-        exit.transform.localScale = new Vector3(2.5f, 0.5f, 1);
+        exit.transform.localScale = new Vector3(1.6f, 1.6f, 1);
 
         BoxCollider2D col = exit.AddComponent<BoxCollider2D>();
         col.isTrigger = true;
@@ -251,6 +374,14 @@ public class Generating : MonoBehaviour
 
     void OnGUI()
     {
+        if (resetMessageTimer > 0f)
+        {
+            GUIStyle msgStyle = new GUIStyle(GUI.skin.label);
+            msgStyle.fontSize = 20;
+            msgStyle.normal.textColor = new Color(1f, 0.5f, 0.3f);
+            GUI.Label(new Rect(15, Screen.height - 40, 500, 30), "Прогресс сброшен", msgStyle);
+        }
+
         if (!gameOver) return;
 
         GUI.color = new Color(0f, 0f, 0f, 0.7f);
@@ -261,11 +392,15 @@ public class Generating : MonoBehaviour
         title.alignment = TextAnchor.MiddleCenter;
         title.fontSize = 64;
         title.normal.textColor = Color.white;
+        title.hover = title.normal;
+        title.active = title.normal;
 
         GUIStyle sub = new GUIStyle(GUI.skin.label);
         sub.alignment = TextAnchor.MiddleCenter;
         sub.fontSize = 28;
         sub.normal.textColor = new Color(1f, 0.9f, 0.4f);
+        sub.hover = sub.normal;
+        sub.active = sub.normal;
 
         GUI.Label(new Rect(0, Screen.height / 2 - 80, Screen.width, 100), "GAME OVER", title);
         GUI.Label(new Rect(0, Screen.height / 2 + 30, Screen.width, 50), "Нажми SPACE для рестарта", sub);

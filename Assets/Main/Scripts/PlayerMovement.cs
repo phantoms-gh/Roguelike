@@ -4,25 +4,28 @@ using UnityEngine.InputSystem;
 public class PlayerMovement : MonoBehaviour
 {
     public float moveSpeed = 6f;
-    public float fireRate = 0.25f;
+    public float fireRate = 0.35f;
     public float maxHealth = 100f;
     public float currentHealth;
 
     private float fireTimer;
     private Rigidbody2D rb;
+    private SpriteRenderer sr;
+    private Color baseColor = Color.white;
+    private float damageFlashTimer = 0f;
 
     void Start()
     {
         maxHealth += PlayerPrefs.GetFloat("Buff_Health", 0f);
         moveSpeed += PlayerPrefs.GetFloat("Buff_Speed", 0f);
-        fireRate = Mathf.Max(0.08f, fireRate - PlayerPrefs.GetFloat("Buff_FireRate", 0f));
+        fireRate = Mathf.Max(0.12f, fireRate - PlayerPrefs.GetFloat("Buff_FireRate", 0f));
 
         currentHealth = maxHealth;
         gameObject.tag = "Player";
 
-        SpriteRenderer sr = GetComponent<SpriteRenderer>();
+        sr = GetComponent<SpriteRenderer>();
         if (sr == null) sr = gameObject.AddComponent<SpriteRenderer>();
-        sr.sprite = CreateCircleSprite(Color.white);
+        sr.sprite = CreateCircleSprite(baseColor);
         sr.sortingOrder = 10;
 
         CircleCollider2D col = GetComponent<CircleCollider2D>();
@@ -35,10 +38,17 @@ public class PlayerMovement : MonoBehaviour
         rb.bodyType = RigidbodyType2D.Dynamic;
         rb.gravityScale = 0f;
         rb.freezeRotation = true;
+        rb.mass = 100f;
     }
 
     void Update()
     {
+        if (damageFlashTimer > 0f)
+        {
+            damageFlashTimer -= Time.deltaTime;
+            sr.color = Color.Lerp(baseColor, Color.red, damageFlashTimer / 0.15f);
+        }
+
         if (Time.timeScale == 0f || Mouse.current == null) return;
 
         Vector3 mouseWorld = Camera.main.ScreenToWorldPoint(Mouse.current.position.ReadValue());
@@ -49,7 +59,7 @@ public class PlayerMovement : MonoBehaviour
         fireTimer -= Time.deltaTime;
         if (Mouse.current.leftButton.isPressed && fireTimer <= 0f)
         {
-            fireTimer = fireRate;
+            fireTimer = Mathf.Max(0.12f, fireRate);
             Shoot(dir.normalized);
         }
     }
@@ -100,12 +110,29 @@ public class PlayerMovement : MonoBehaviour
         }
     }
 
+    public void FlashDamage()
+    {
+        damageFlashTimer = 0.15f;
+        sr.color = Color.red;
+    }
+
     public void SaveBuffs()
     {
         PlayerPrefs.SetFloat("Buff_Health", maxHealth - 100f);
         PlayerPrefs.SetFloat("Buff_Speed", moveSpeed - 6f);
-        PlayerPrefs.SetFloat("Buff_FireRate", 0.25f - fireRate);
+        PlayerPrefs.SetFloat("Buff_FireRate", Mathf.Min(0.35f - fireRate, 0.23f));
         PlayerPrefs.Save();
+    }
+
+    void OnGUI()
+    {
+        if (damageFlashTimer > 0f)
+        {
+            float alpha = Mathf.Clamp01(damageFlashTimer / 0.15f) * 0.45f;
+            GUI.color = new Color(1f, 0f, 0f, alpha);
+            GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+        }
     }
 
     public static Sprite CreateCircleSprite(Color color, int size = 32)
