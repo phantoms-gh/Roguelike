@@ -140,7 +140,9 @@ public class PlayerMovement : MonoBehaviour
         moveSpeed = 6f;
         fireRate = 0.35f;
         maxHealth = 100f;
-        currentHealth = 100f;
+
+        if (currentHealth > maxHealth)
+            currentHealth = maxHealth;
 
         PlayerPrefs.DeleteKey("Buff_Health");
         PlayerPrefs.DeleteKey("Buff_Speed");

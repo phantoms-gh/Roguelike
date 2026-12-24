@@ -8,6 +8,7 @@ public class Generating : MonoBehaviour
 
     public Transform player;
     public GameObject gameOverScreen;
+    public GameObject resetMessage;
     public float cellSize = 4f;
     public float wallThickness = 0.5f;
     public int cellsCount = 8;
@@ -20,6 +21,7 @@ public class Generating : MonoBehaviour
     private bool waitingClear = false;
     private bool chestSpawned = false;
     private bool gameOver = false;
+
     public bool IsGameOver => gameOver;
 
     private float resetMessageTimer = 0f;
@@ -38,6 +40,7 @@ public class Generating : MonoBehaviour
         Random.InitState(System.DateTime.Now.Millisecond);
 
         if (gameOverScreen != null) gameOverScreen.SetActive(false);
+        if (resetMessage != null) resetMessage.SetActive(false);
 
         ClearOldObjects();
 
@@ -271,10 +274,14 @@ public class Generating : MonoBehaviour
     void Update()
     {
         if (resetMessageTimer > 0f)
+        {
             resetMessageTimer -= Time.deltaTime;
+            if (resetMessageTimer <= 0f && resetMessage != null)
+                resetMessage.SetActive(false);
+        }
 
         if (Keyboard.current != null &&
-            (Keyboard.current.deleteKey.wasPressedThisFrame || Keyboard.current.backspaceKey.wasPressedThisFrame))
+            (Keyboard.current.deleteKey.wasPressedThisFrame))
         {
             PlayerPrefs.DeleteKey("Buff_Health");
             PlayerPrefs.DeleteKey("Buff_Speed");
@@ -288,6 +295,7 @@ public class Generating : MonoBehaviour
             }
 
             resetMessageTimer = resetMessageDuration;
+            if (resetMessage != null) resetMessage.SetActive(true);
         }
 
         if (gameOver)
@@ -381,16 +389,5 @@ public class Generating : MonoBehaviour
         gameOver = true;
         Time.timeScale = 0f;
         if (gameOverScreen != null) gameOverScreen.SetActive(true);
-    }
-
-    void OnGUI()
-    {
-        if (resetMessageTimer > 0f)
-        {
-            GUIStyle msgStyle = new GUIStyle(GUI.skin.label);
-            msgStyle.fontSize = 20;
-            msgStyle.normal.textColor = new Color(1f, 0.5f, 0.3f);
-            GUI.Label(new Rect(15, Screen.height - 40, 500, 30), "Progress reset!", msgStyle);
-        }
     }
 }
